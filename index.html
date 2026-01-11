@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>1% Playbook: Master Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* CORE THEME */
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #0f172a; 
+            color: #f8fafc; 
+            background-image: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 70%);
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* CARDS */
+        .glass-card {
+            background-color: rgba(255, 255, 255, 0.98);
+            color: #1e293b;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glass-card:active { transform: scale(0.97); }
+
+        /* INTERACTIVE ZONES */
+        .interactive-zone { transition: all 0.2s ease; cursor: pointer; }
+        .interactive-zone:hover { background-color: rgba(241, 245, 249, 0.8); transform: translateY(-2px); }
+
+        /* MODAL SYSTEM */
+        .modal-backdrop { transition: opacity 0.3s ease-out; opacity: 0; pointer-events: none; }
+        .modal-backdrop.open { opacity: 1; pointer-events: auto; }
+        
+        /* FIXED: Changed transform to translateY(-100%) to make it start from top and scroll down */
+        .modal-panel { 
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); 
+            transform: translateY(-100%); 
+        }
+        
+        /* FIXED: Desktop specific animation - drops down 50px */
+        @media(min-width: 768px) { 
+            .modal-panel { 
+                transform: translateY(-50px); 
+                opacity: 0; 
+                transition: all 0.3s ease-out; 
+            } 
+        }
+        
+        .modal-backdrop.open .modal-panel { transform: translateY(0); }
+        
+        @media(min-width: 768px) { 
+            .modal-backdrop.open .modal-panel { 
+                transform: translateY(0); 
+                opacity: 1; 
+            } 
+        }
+
+        .nav-item.active { border-bottom: 2px solid #3b82f6; color: #ffffff; }
+        
+        /* PLAY FILTER STYLING */
+        .filter-btn { white-space: nowrap; transition: all 0.2s ease; }
+        .filter-btn.active { background: linear-gradient(135deg, #3b82f6 0%, #10b981 100%); color: white; border: none; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4); font-weight: 700; }
+        
+        /* SCROLL ARROWS */
+        .scroll-arrow {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            z-index: 20;
+            background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(4px);
+            color: white; border-radius: 50%;
+            width: 28px; height: 28px;
+            display: flex; items-center; justify-content: center;
+            cursor: pointer; border: 1px solid rgba(255,255,255,0.1);
+            transition: opacity 0.2s;
+        }
+        .scroll-arrow:active { background: #3b82f6; }
+        .scroll-arrow.left { left: 0; }
+        .scroll-arrow.right { right: 0; }
+        .scroll-arrow.hidden { opacity: 0; pointer-events: none; }
+
+        /* FIXED: New Slide Down Animation for Main Tabs */
+        @keyframes slideDownFade {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-slide-down {
+            animation: slideDownFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-700 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-600 p-1.5 rounded-lg shadow-lg shadow-blue-500/30">
+                        <i class="fa-solid fa-faucet-drip text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-lg text-white leading-none tracking-tight">1% Playbook</h1>
+                        <div class="text-[10px] text-slate-400 font-medium uppercase tracking-widest hidden sm:block">Plumbing Strategy Engine</div>
+                    </div>
+                </div>
+                <nav class="hidden md:flex space-x-8">
+                    <button onclick="switchTab('summary')" id="nav-summary" class="nav-item active px-1 pt-1 text-sm font-semibold text-slate-300 hover:text-white transition-colors">Snapshot</button>
+                    <button onclick="switchTab('wargame')" id="nav-wargame" class="nav-item px-1 pt-1 text-sm font-semibold text-slate-300 hover:text-white transition-colors">Wargame</button>
+                    <button onclick="switchTab('plays')" id="nav-plays" class="nav-item px-1 pt-1 text-sm font-semibold text-slate-300 hover:text-white transition-colors">Plays Menu</button>
+                    <button onclick="switchTab('benchmarks')" id="nav-benchmarks" class="nav-item px-1 pt-1 text-sm font-semibold text-slate-300 hover:text-white transition-colors">Benchmarks</button>
+                </nav>
+                <button onclick="document.getElementById('mobile-menu').classList.toggle('hidden')" class="md:hidden text-slate-300 p-2"><i class="fa-solid fa-bars text-xl"></i></button>
+            </div>
+        </div>
+        <div id="mobile-menu" class="hidden md:hidden bg-slate-800 border-t border-slate-700 absolute w-full z-50 shadow-2xl">
+            <div class="flex flex-col">
+                <button onclick="switchTab('summary')" class="p-4 text-left font-medium text-white border-b border-slate-700 active:bg-slate-700">Snapshot</button>
+                <button onclick="switchTab('wargame')" class="p-4 text-left font-medium text-white border-b border-slate-700 active:bg-slate-700">Wargame Analysis</button>
+                <button onclick="switchTab('plays')" class="p-4 text-left font-medium text-white border-b border-slate-700 active:bg-slate-700">Top Plays Menu</button>
+                <button onclick="switchTab('benchmarks')" class="p-4 text-left font-medium text-white active:bg-slate-700">Benchmarks</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow w-full">
+
+        <!-- TAB: EXECUTIVE SNAPSHOT -->
+        <!-- FIXED: changed animate-fade-in to animate-slide-down -->
+        <div id="tab-summary" class="space-y-6 animate-slide-down">
+            <div class="md:hidden text-[10px] text-slate-400 text-center uppercase tracking-wide mb-2"><i class="fa-solid fa-layer-group mr-1"></i> Tap any card for Deep Dive</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div onclick="openModal('market_cap')" class="glass-card p-5 rounded-xl border-l-4 border-blue-500 cursor-pointer group flex sm:block items-center justify-between sm:justify-start hover:bg-slate-50 transition-colors"><div><div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Market Value</div><div class="text-3xl font-extrabold text-slate-800 mt-1">$121B+</div><div class="text-[10px] font-bold text-emerald-600 mt-1 flex items-center gap-1"><i class="fa-solid fa-arrow-trend-up"></i> +3.2% CAGR</div></div><div class="sm:absolute sm:right-2 sm:top-2 text-slate-300 text-2xl sm:text-base opacity-50 group-hover:opacity-100"><i class="fa-solid fa-chart-pie"></i></div></div>
+                <div onclick="openModal('fragmentation')" class="glass-card p-5 rounded-xl border-l-4 border-blue-500 cursor-pointer group flex sm:block items-center justify-between sm:justify-start hover:bg-slate-50 transition-colors"><div><div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Top 3 Share</div><div class="text-3xl font-extrabold text-slate-800 mt-1">&lt; 1%</div><div class="text-[10px] font-bold text-blue-600 mt-1">Highly Fragmented</div></div><div class="sm:absolute sm:right-2 sm:top-2 text-slate-300 text-2xl sm:text-base opacity-50 group-hover:opacity-100"><i class="fa-solid fa-users-viewfinder"></i></div></div>
+                <div onclick="openModal('labor_gap')" class="glass-card p-5 rounded-xl border-l-4 border-red-500 cursor-pointer group flex sm:block items-center justify-between sm:justify-start hover:bg-slate-50 transition-colors"><div><div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Labor Gap '27</div><div class="text-3xl font-extrabold text-slate-800 mt-1 text-red-600">-550k</div><div class="text-[10px] font-bold text-red-400 mt-1">Critical Risk</div></div><div class="sm:absolute sm:right-2 sm:top-2 text-slate-300 text-2xl sm:text-base opacity-50 group-hover:opacity-100"><i class="fa-solid fa-user-xmark"></i></div></div>
+                <div onclick="openModal('pe_deal')" class="glass-card p-5 rounded-xl border-l-4 border-indigo-500 cursor-pointer group flex sm:block items-center justify-between sm:justify-start hover:bg-slate-50 transition-colors"><div><div class="text-xs font-bold text-slate-400 uppercase tracking-wider">PE Deal Vol</div><div class="text-3xl font-extrabold text-slate-800 mt-1">49.4%</div><div class="text-[10px] font-bold text-indigo-600 mt-1">Consolidation</div></div><div class="sm:absolute sm:right-2 sm:top-2 text-slate-300 text-2xl sm:text-base opacity-50 group-hover:opacity-100"><i class="fa-solid fa-handshake"></i></div></div>
+            </div>
+            <div onclick="openModal('bifurcation')" class="rounded-xl p-6 md:p-8 bg-gradient-to-br from-blue-900 via-slate-900 to-black border border-slate-700 shadow-xl relative overflow-hidden cursor-pointer group hover:border-blue-500 transition-colors">
+                <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]"></div>
+                <div class="absolute top-4 right-4 text-blue-400 animate-pulse group-hover:scale-110 transition-transform"><span class="text-[10px] uppercase font-bold mr-2 tracking-widest hidden sm:inline">Tap to Analyze</span><i class="fa-solid fa-expand text-lg"></i></div>
+                <div class="relative z-10"><div class="flex items-center gap-2 mb-2"><span class="bg-blue-500/20 text-blue-300 border border-blue-500/50 text-[10px] font-bold px-2 py-0.5 rounded uppercase">Macro Trend</span></div><h2 class="text-xl md:text-3xl font-bold text-white mb-3">The Great Bifurcation</h2><p class="text-blue-100/80 text-sm md:text-lg font-light leading-relaxed max-w-2xl">The industry is splitting. <strong class="text-white font-semibold border-b border-blue-500/30">The Analog Operator</strong> vs. <strong class="text-white font-semibold border-b border-emerald-500/30">The 1% Digital Fortress</strong>.</p></div>
+            </div>
+            <div>
+                <h3 class="text-slate-400 font-bold text-xs uppercase tracking-wider mb-4 px-1">Top Strategic Priorities</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                     <div onclick="openModal('play_offer_membership')" class="glass-card rounded-xl p-5 cursor-pointer hover:border-emerald-400 relative overflow-hidden group">
+                        <div class="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-bl-full -mr-6 -mt-6 z-0 transition-transform group-hover:scale-110"></div>
+                        <div class="relative z-10"><span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-1 rounded uppercase">Offer Lever</span><h3 class="font-bold text-lg text-slate-900 mt-2 mb-1">Tiered Memberships</h3><p class="text-sm text-slate-500 mb-4">The "Amazon Prime" of plumbing. Convert emergency demand into ARR.</p><div class="flex items-center justify-between border-t border-slate-100 pt-3"><span class="text-[10px] font-bold text-slate-400 uppercase">Impact</span><span class="text-sm font-bold text-emerald-600">Valuation 2x-3x</span></div></div>
+                    </div>
+                    <div onclick="openModal('play_leadgen_ai')" class="glass-card rounded-xl p-5 cursor-pointer hover:border-blue-400 relative overflow-hidden group">
+                        <div class="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-bl-full -mr-6 -mt-6 z-0 transition-transform group-hover:scale-110"></div>
+                        <div class="relative z-10"><span class="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-1 rounded uppercase">Leadgen Lever</span><h3 class="font-bold text-lg text-slate-900 mt-2 mb-1">24/7 AI Response</h3><p class="text-sm text-slate-500 mb-4">Stop bleeding revenue. Capture the 30% of calls missed after 5 PM.</p><div class="flex items-center justify-between border-t border-slate-100 pt-3"><span class="text-[10px] font-bold text-slate-400 uppercase">Impact</span><span class="text-sm font-bold text-blue-600">+$300k Recapture</span></div></div>
+                    </div>
+                    <div onclick="openModal('play_sales_options')" class="glass-card rounded-xl p-5 cursor-pointer hover:border-indigo-400 relative overflow-hidden group">
+                        <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-50 rounded-bl-full -mr-6 -mt-6 z-0 transition-transform group-hover:scale-110"></div>
+                        <div class="relative z-10"><span class="text-[10px] font-bold text-indigo-700 bg-indigo-100 px-2 py-1 rounded uppercase">Sales Lever</span><h3 class="font-bold text-lg text-slate-900 mt-2 mb-1">Option Selling</h3><p class="text-sm text-slate-500 mb-4">Good-Better-Best pricing psychology to maximize ticket size.</p><div class="flex items-center justify-between border-t border-slate-100 pt-3"><span class="text-[10px] font-bold text-slate-400 uppercase">Impact</span><span class="text-sm font-bold text-indigo-600">Ticket 1.5x</span></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: WARGAME ANALYSIS -->
+        <!-- FIXED: changed animate-fade-in to animate-slide-down -->
+        <div id="tab-wargame" class="hidden space-y-6 animate-slide-down">
+            <div class="glass-card rounded-xl p-6 md:p-8">
+                <div class="flex flex-col md:flex-row justify-between items-center mb-6">
+                    <div><h2 class="text-2xl font-bold text-slate-900 flex items-center gap-2">Monte Carlo Simulation Results<span class="bg-slate-100 text-slate-500 text-xs px-2 py-1 rounded font-normal">n=150,000</span></h2><p class="text-slate-500 text-sm mt-1">Projected outcomes over a 24-month horizon.</p></div>
+                    <div class="mt-4 md:mt-0 flex gap-4">
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-600"><span class="w-3 h-3 rounded-full bg-slate-400"></span> Baseline</div>
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-600"><span class="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span> Best Case</div>
+                    </div>
+                </div>
+                <div class="h-72 w-full relative mb-4"><h3 class="text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 text-center">Monthly Revenue Trajectory (Month 0 - 24)</h3><canvas id="trajectoryChart"></canvas></div>
+                <div class="mb-12 p-4 bg-slate-50 rounded-lg border border-slate-200"><div class="flex items-start gap-3"><i class="fa-solid fa-chart-line text-emerald-500 mt-1"></i><div><h4 class="text-xs font-bold text-slate-700 uppercase mb-1">Analysis: The Compound Effect</h4><p class="text-sm text-slate-600 leading-relaxed">The trajectory reveals a critical inflection point around <strong>Month 6</strong>. While Baseline growth remains linear, the Best Case accelerates exponentially due to the "stacking" of recurring revenue. By Month 24, Best Case revenue ($279k) is <strong>3.2x higher</strong> than Baseline ($85k).</p></div></div></div>
+                <div class="border border-slate-200 rounded-xl overflow-hidden mb-4">
+                    <div class="bg-slate-50 px-6 py-3 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-sm flex items-center gap-2"><i class="fa-solid fa-table-cells text-blue-500"></i> Financial Performance Matrix</h3></div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left border-collapse">
+                            <thead class="text-xs text-slate-400 uppercase bg-white border-b border-slate-100"><tr><th class="px-6 py-3 font-semibold">Key Metric</th><th class="px-6 py-3 font-semibold text-slate-600">Baseline</th><th class="px-6 py-3 font-semibold text-emerald-700 bg-emerald-50/50">Best Case</th><th class="px-6 py-3 font-semibold text-blue-600">Upside</th></tr></thead>
+                            <tbody class="divide-y divide-slate-100 bg-white">
+                                <!-- FIXED: Added click handlers and info icons for interactive explanations -->
+                                <tr onclick="openModal('wargame_cum_rev')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Cumulative Revenue (24 Mo) <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">$1,643,342</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">$3,354,672</td>
+                                    <td class="px-6 py-4 font-bold text-blue-600">+104%</td>
+                                </tr>
+                                <tr onclick="openModal('wargame_cum_profit')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Cumulative Gross Profit (24 Mo) <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">$691,000</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">$2,289,000</td>
+                                    <td class="px-6 py-4 font-bold text-blue-600">+231%</td>
+                                </tr>
+                                <tr onclick="openModal('wargame_customer_growth')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Customer Growth <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">59 Active</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">117 Active</td>
+                                    <td class="px-6 py-4 font-bold text-blue-600">+99%</td>
+                                </tr>
+                                <tr onclick="openModal('wargame_net_margin')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Net Profit Margin <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">5.76%</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">19.08%</td>
+                                    <td class="px-6 py-4 font-bold text-blue-600">+13.3 pts</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="mb-8 p-4 bg-slate-50 rounded-lg border border-slate-200"><div class="flex items-start gap-3"><i class="fa-solid fa-magnifying-glass-chart text-blue-500 mt-1"></i><div><h4 class="text-xs font-bold text-slate-700 uppercase mb-1">Matrix Insight: Efficiency over Volume</h4><p class="text-sm text-slate-600 leading-relaxed">The most striking insight is the <strong>Net Margin expansion (+13.3 pts)</strong>. This confirms that the "1% Plays" are highly efficient—extracting significantly more value from every dollar deployed.</p></div></div></div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 pt-6 border-t border-slate-100">
+                    <div class="h-64 w-full relative"><h3 class="text-slate-400 text-xs font-bold uppercase tracking-wider mb-4 text-center">Total Cumulative Profit</h3><canvas id="profitChart"></canvas></div>
+                    <div class="bg-slate-50 rounded-xl p-6 flex flex-col justify-center border border-slate-200">
+                        <div onclick="openModal('wargame_volatility')" class="mb-4 interactive-zone p-2 rounded"><h4 class="text-xs uppercase text-slate-400 font-bold mb-3 flex justify-between">Volatility Risk (CV) <i class="fa-solid fa-circle-info text-blue-400"></i></h4><div class="flex items-end justify-between mb-2"><div class="text-left"><div class="text-3xl font-black text-emerald-600">11.4%</div><div class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Best Case</div></div><div class="text-right"><div class="text-3xl font-black text-red-500">54.9%</div><div class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Worst Case</div></div></div><div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden flex"><div class="w-[20%] bg-emerald-500"></div><div class="w-[80%] bg-red-400"></div></div></div>
+                        <div onclick="openModal('wargame_revenue')" class="interactive-zone p-2 rounded"><h4 class="text-xs uppercase text-slate-400 font-bold mb-3 flex justify-between">Ending Monthly Rev <i class="fa-solid fa-circle-info text-blue-400"></i></h4><div class="space-y-4"><div><div class="flex justify-between text-sm mb-1"><span class="font-medium text-slate-600">Baseline</span><span class="font-bold text-slate-800">$85k/mo</span></div><div class="w-full bg-slate-200 rounded-full h-2"><div class="bg-slate-400 h-2 rounded-full" style="width: 30%"></div></div></div><div><div class="flex justify-between text-sm mb-1"><span class="font-bold text-emerald-700">Best Case</span><span class="font-bold text-emerald-600">$279k/mo</span></div><div class="w-full bg-emerald-100 rounded-full h-2"><div class="bg-emerald-500 h-2 rounded-full shadow-[0_0_10px_rgba(16,185,129,0.4)]" style="width: 100%"></div></div></div></div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="glass-card p-6 rounded-xl border-l-4 border-amber-400">
+                <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation text-amber-500"></i> Failure Modes (Click to Explore)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div onclick="openModal('wargame_lead_response')" class="bg-amber-50/50 border border-amber-100 p-4 rounded-lg interactive-zone hover:bg-amber-100/50 hover:border-amber-300"><div class="font-bold text-amber-900 text-sm mb-1 flex justify-between items-center">Lead Response Time <i class="fa-solid fa-clock text-amber-500"></i></div><p class="text-xs text-slate-600">Delay > 30m = <span class="font-bold text-red-600">50% drop</span> in conversion.</p></div>
+                    <div onclick="openModal('wargame_membership')" class="bg-amber-50/50 border border-amber-100 p-4 rounded-lg interactive-zone hover:bg-amber-100/50 hover:border-amber-300"><div class="font-bold text-amber-900 text-sm mb-1 flex justify-between items-center">Membership Rate <i class="fa-solid fa-id-card text-amber-500"></i></div><p class="text-xs text-slate-600">< 20% attachment causes cash flow gaps.</p></div>
+                    <div onclick="openModal('wargame_booking')" class="bg-amber-50/50 border border-amber-100 p-4 rounded-lg interactive-zone hover:bg-amber-100/50 hover:border-amber-300"><div class="font-bold text-amber-900 text-sm mb-1 flex justify-between items-center">Booking Rate <i class="fa-solid fa-phone text-amber-500"></i></div><p class="text-xs text-slate-600">Must exceed 80%. Upstream bottleneck.</p></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: TOP PLAYS MENU (WITH ARROWS) -->
+        <!-- FIXED: changed animate-fade-in to animate-slide-down -->
+        <div id="tab-plays" class="hidden animate-slide-down pb-10">
+            <div class="flex flex-col md:flex-row gap-6">
+                <div class="w-full md:w-64 flex-shrink-0 space-y-1 py-3 md:py-0 border-b border-slate-700 md:border-0 -mx-4 px-4 md:mx-0 md:px-0 relative">
+                    <div onclick="scrollFilters('left')" id="arrow-left" class="scroll-arrow left hidden"><i class="fa-solid fa-chevron-left text-xs"></i></div>
+                    <h3 class="font-bold text-slate-400 px-3 pb-2 text-xs uppercase tracking-wider hidden md:block">Filter by Lever</h3>
+                    <div id="lever-filters" class="flex md:flex-col gap-2 md:gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0 hide-scrollbar snap-x relative z-10 scroll-smooth"></div>
+                    <div onclick="scrollFilters('right')" id="arrow-right" class="scroll-arrow right md:hidden"><i class="fa-solid fa-chevron-right text-xs"></i></div>
+                </div>
+                <div class="flex-grow">
+                    <div class="p-4 border-b border-slate-100 bg-white hidden md:flex justify-between items-center shadow-sm z-10 mb-4 rounded-lg">
+                        <h2 class="font-bold text-lg text-slate-800" id="selected-lever-title">All Plays</h2>
+                        <div class="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-1 rounded">Sorted by Impact Score</div>
+                    </div>
+                    <div id="plays-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 md:pt-0"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: BENCHMARKS -->
+        <!-- FIXED: changed animate-fade-in to animate-slide-down -->
+        <div id="tab-benchmarks" class="hidden space-y-8 animate-slide-down">
+            <div class="glass-card rounded-xl p-6 md:p-8">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                    <div class="w-full">
+                        <h3 class="text-slate-800 text-lg font-extrabold uppercase tracking-wide mb-6 text-center border-b-2 border-slate-100 pb-3">Performance Gap Analysis</h3>
+                        <div class="relative h-80 w-full flex justify-center"><canvas id="benchmarkChart"></canvas></div>
+                    </div>
+                    <div class="overflow-hidden rounded-lg border border-slate-200">
+                        <table class="w-full text-sm text-left bg-white">
+                            <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-6 py-4">Metric</th>
+                                    <th class="px-6 py-4">Avg Firm</th>
+                                    <th class="px-6 py-4 text-emerald-600 font-bold bg-emerald-50/50">Top 1%</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr onclick="openModal('benchmark_gross')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Gross Margin <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">30–50%</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">60–62%</td>
+                                </tr>
+                                <tr onclick="openModal('benchmark_net')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Net Profit <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">5–10%</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">15–25%</td>
+                                </tr>
+                                <tr onclick="openModal('benchmark_rev')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Rev per Truck <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">$150k</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">$350k+</td>
+                                </tr>
+                                <tr onclick="openModal('benchmark_retention')" class="hover:bg-slate-50 cursor-pointer group transition-colors">
+                                    <td class="px-6 py-4 font-medium text-slate-700 group-hover:text-blue-600 flex items-center gap-2">Retention <i class="fa-solid fa-circle-info text-slate-300 group-hover:text-blue-500 text-xs"></i></td>
+                                    <td class="px-6 py-4 text-slate-500">40–60%</td>
+                                    <td class="px-6 py-4 font-bold text-emerald-600 bg-emerald-50/10">> 85%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-slate-900 border-t border-slate-800 py-8 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6 text-center md:text-left">
+            <div>
+                <p class="text-slate-500 text-sm font-medium">© <span id="copyright-year">2026</span> 1% Playbook. All Rights Reserved.</p>
+                <p class="text-slate-600 text-xs mt-1">Created by <span class="text-slate-400 font-semibold">Ryan Elcock</span></p>
+            </div>
+            <div class="max-w-md bg-slate-800/50 p-3 rounded-lg border border-slate-700/50">
+                <p class="text-slate-500 text-[10px] uppercase tracking-wide font-bold mb-1 flex items-center justify-center md:justify-start gap-1"><i class="fa-solid fa-scale-balanced"></i> Disclaimer</p>
+                <p class="text-slate-500 text-xs leading-relaxed">This simulation is for educational purposes only. Financial projections and results may vary based on specific market conditions and execution quality.</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ADAPTIVE MODAL -->
+    <div id="modal-backdrop" class="fixed inset-0 z-50 modal-backdrop flex items-end md:items-center justify-center bg-slate-900/80 backdrop-blur-sm p-0 md:p-4 hidden">
+        <div id="modal-panel" class="modal-panel w-full md:max-w-2xl bg-white rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col max-h-[90vh] md:max-h-[85vh]">
+            <div class="flex-none bg-white px-6 py-4 border-b border-slate-100 rounded-t-2xl flex justify-between items-start sticky top-0 z-10">
+                <div class="pr-8"><span id="m-tag" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 uppercase tracking-wide border border-slate-200">Tag</span><h2 id="m-title" class="text-xl md:text-2xl font-bold text-slate-900 mt-1 leading-tight">Modal Title</h2></div>
+                <div onclick="closeAdaptiveModal()" class="bg-slate-100 rounded-full p-2 active:bg-slate-200 cursor-pointer"><i class="fa-solid fa-times text-slate-400"></i></div>
+            </div>
+            <div class="flex-grow overflow-y-auto p-6 md:p-8 space-y-8 bg-white overscroll-contain">
+                <div><h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-2"><i class="fa-solid fa-align-left text-blue-500"></i> Strategic Context</h4><p id="m-desc" class="text-slate-700 text-sm md:text-base leading-relaxed">Context</p></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="bg-slate-50 p-4 rounded-xl border border-slate-200"><h5 class="text-[10px] font-bold text-slate-500 uppercase mb-1">1% Benchmark</h5><div id="m-benchmark" class="font-bold text-slate-800 text-sm">Target</div></div><div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100"><h5 class="text-[10px] font-bold text-emerald-600 uppercase mb-1">Monte Carlo Impact</h5><div id="m-impact" class="font-bold text-emerald-800 text-sm">Impact</div></div></div>
+                <div><h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2"><i class="fa-solid fa-list-check text-emerald-500"></i> The Execution Protocol</h4><ul id="m-actions" class="space-y-3"></ul></div>
+            </div>
+            <div class="flex-none bg-slate-50 px-6 py-4 border-t border-slate-200 text-[10px] text-slate-400 flex justify-between rounded-b-2xl pb-8 md:pb-4"><span id="m-source">Source: 2026 Playbook</span><span class="font-mono">CONFIDENCE: 95%</span></div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA OBJECTS ---
+        const adaptiveData = {
+            // SNAPSHOT CARDS
+            'market_cap': { tag: 'Macro Indicator', title: '$121B+ Market Value (+3.2% CAGR)', desc: 'The plumbing sector acts as a defensive bastion in the economy. Unlike discretionary tech or retail spending, plumbing demand is driven by physical entropy—infrastructure degrades, pipes burst, and water heaters fail regardless of interest rates. The market is projected to reach $158B by 2029, but the growth isn\'t uniform. While residential service is steady, non-residential (commercial/industrial) projects actually generate ~2/3 of industry revenue. The "1% Operator" does not rely solely on homeowners; they diversify into commercial maintenance contracts to insulate cash flow.', benchmark: '<strong>Growth Mix:</strong> Top firms achieve 15% YoY growth (vs. 3.2% market avg) by stacking organic price increases (3-5%) on top of M&A volume.<br><br><strong>Revenue Mix:</strong> Target a portfolio of 40% Commercial / 60% Residential to balance high-margin emergency work with high-volume contract work.', impact: '<strong>Sensitivity:</strong> "Market Risk" is the lowest volatility variable in our simulations. The revenue "floor" is high.<br><strong>Upside:</strong> The ceiling for growth is execution-dependent, not market-constrained.', actions: ['<strong>Price for Inflation:</strong> Implement automatic 3-5% price increases every January 1st.', '<strong>Commercial Pivot:</strong> Task sales teams to target Property Managers (PMs) at apartment complexes, not just single-family homeowners.', '<strong>Ignore "Saturation":</strong> Demand is inelastic. "Market saturation" is a myth in service trades; the constraint is capacity, not demand.'], source: 'Source: IBISWorld 2026 Projections' },
+            'fragmentation': { tag: 'Competitive Landscape', title: '< 1% Market Share (Highly Fragmented)', desc: 'There is no "Amazon of Plumbing." The industry is extremely fragmented, with over 130,000 businesses in the US alone. The top 3 largest firms (including giants like Roto-Rooter) hold less than 1% of the total revenue (~$957M combined). This indicates an "Unorganized Market." You are not competing against efficient, billion-dollar conglomerates; you are fighting local, operationally inefficient mom-and-pop shops. This makes the industry a prime candidate for "Roll-up" strategies.', benchmark: '<strong>Valuation Arbitrage:</strong> Standalone shops trade at 3-4x EBITDA. Unified Platforms trade at 8-10x EBITDA.<br><br><strong>Acquisition Pace:</strong> Top acquirers integrate 2-3 small competitors per year.', impact: '<strong>Speed to Scale:</strong> M&A (buying trucks) is 40% faster than Organic Growth (marketing for leads) in achieving the $5M revenue milestone.', actions: ['<strong>The "Tuck-in" Strategy:</strong> Identify owners aged 60+ with no succession plan. Offer to buy their customer list and phone number.', '<strong>Asset Acquisition:</strong> Often, it is cheaper to buy a competitor to get their 3 licensed technicians than to recruit them individually.', '<strong>Standardize SOPs:</strong> Have a "Day 1" integration playbook ready. If you can\'t onboard a new truck in 48 hours, don\'t buy it.'], source: 'Source: Industry M&A Reports' },
+            'labor_gap': { tag: 'Critical Bottleneck', title: '-550k Plumber Shortage (Critical Risk)', desc: 'This is the single greatest threat to your growth. The "Silver Tsunami" is accelerating: for every 5 tradespeople retiring, only 1 apprentice enters the workforce. By 2027, the industry faces a deficit of 550,000 skilled plumbers. The constraint on your revenue is not leads—marketing agencies can get you the phone calls. The constraint is Labor Capacity. If you do not solve the labor equation, you cannot scale past $3M-$5M.', benchmark: '<strong>Time to Fill:</strong> Industry Avg: 63 days. Top 1% Firms: 14 days (via internal pipeline).<br><br><strong>Retention:</strong> Top firms maintain 90%+ technician retention via "Golden Handcuff" incentives.', impact: '<strong>Sensitivity #1:</strong> Labor availability is the highest sensitivity variable. A 10% labor shortage in the model caps revenue potential by 25% due to unserviceable demand (missed calls).', actions: ['<strong>Build an Academy:</strong> Stop hunting "unicorns" (experienced techs). Hire for attitude/aptitude and train skills in a 12-week internal boot camp.', '<strong>Golden Handcuffs:</strong> Implement a $10k retention bonus that vests over 3 years. It makes leaving expensive.', '<strong>Career Pathing:</strong> Show a clear, visual path to $100k/year within 36 months during the interview process.'], source: 'Source: Monte Carlo Strategic Report' },
+            'pe_deal': { tag: 'Financial Trend', title: '49.4% Deal Volume (Consolidation)', desc: 'Private Equity (PE) activity in Home Services has surged, accounting for nearly half of all strategic deals. Why? Recurring Revenue Quality. PE firms have identified that plumbing businesses shifting from "Transactional" (break-fix) to "Subscription" (memberships) models behave like SaaS companies but with higher barriers to entry. They are aggressively buying "Platform" companies to tuck in smaller competitors. The window to exit at a premium multiple is open, but only if your books are clean.', benchmark: '<strong>The Multiple Gap:</strong> Transactional revenue is valued at 3-5x EBITDA. Recurring (Membership) revenue is valued at 7-12x EBITDA.<br><br><strong>Recurring Revenue Target:</strong> 20-30% of total revenue should come from service agreements.', impact: '<strong>Exit Value:</strong> Shifting the model to 30% recurring revenue doubles the projected exit valuation in the "Best Case" scenario.', actions: ['<strong>Audit Revenue Quality:</strong> Separate "Service Agreement" revenue from "Demand" revenue in your P&L immediately.', '<strong>Switch to Accrual:</strong> If you are on Cash-basis accounting, you are un-investable to PE. Switch to Accrual accounting now.', '<strong>Compliance Audit:</strong> Ensure all licenses, permits, and insurance are bulletproof. This is the first place Due Diligence fails.'], source: 'Source: 1% Playbook Discovery' },
+            'bifurcation': { tag: 'Macro Trend', title: 'Analog Operators vs. Digital Fortresses', desc: 'The industry is witnessing a violent bifurcation. "Analog Operators" (paper-based, reactive, transactional) are being crushed by labor inflation and CAC costs. "Digital Fortresses" (AI-native, recurring revenue, PE-backed) are capturing exponential market share. A "Digital Fortress" trades at 8-10x EBITDA, while an "Analog Operator" trades at 3-4x.', benchmark: 'Net Margin: Analog (5-10%) vs. Digital (15-25%).', impact: 'Survival Risk: Analog firms have a 54% probability of stagnation or failure by 2028.', actions: ['<strong>Shift Valuation Focus:</strong> Stop optimizing for "Revenue per Job". Optimize for "Revenue per Client Year" (LTV).', '<strong>Tech Stack Audit:</strong> If you lack AI Dispatching, you are bleeding 15% efficiency.', '<strong>The Talent War:</strong> You cannot recruit against a Fortress. You must build an internal Training Academy.'], source: 'Source: 1% Playbook – US & Canada Plumbing Sector (2026)' },
+            
+            // WARGAME CARDS
+            'wargame_lead_response': { tag: 'Sensitivity Analysis', title: 'Lead Response Time', desc: 'In emergency plumbing (70% of market), the customer calls the first 3 numbers on Google. The first one to answer gets the job. A 30-minute delay is effectively a "No Show". Our simulation shows that increasing response time from 5 min to 30 min slashes conversion rates by 50%.', benchmark: '<strong>Gold Standard:</strong> < 1 minute (Live Answer).<br><br><strong>Industry Avg:</strong> 45+ minutes (Voicemail).', impact: '<strong>Revenue Risk:</strong> High. This is a top-of-funnel choke point. If you fail here, no other lever matters.', actions: ['<strong>24/7 Coverage:</strong> You cannot rely on an answering service that just takes messages. Use AI or specialized dispatch to BOOK the job immediately.', '<strong>Missed Call Text Back:</strong> Automate an instant SMS: "Saw we missed you. Is this a plumbing emergency?" to retain the lead.'], source: 'Source: Monte Carlo Model Sensitivity' },
+            'wargame_membership': { tag: 'Sensitivity Analysis', title: 'Membership Attachment Rate', desc: 'Memberships are the financial flywheel. They smooth out the "Shoulder Seasons" (Spring/Fall) when demand drops. Without a base of 20% membership attachment, cash flow becomes extremely volatile, leading to layoffs or cash crunches in low months.', benchmark: '<strong>Target:</strong> 20-30% of total revenue from agreements.<br><br><strong>Critical Threshold:</strong> < 15% attachment puts the business at risk during economic downturns.', impact: '<strong>Stability:</strong> High membership density reduces Revenue Coefficient of Variation (CV) from 54% to 11%.', actions: ['<strong>Every Call Pitch:</strong> Train techs to position the membership as a "discount coupon" for the current job.', '<strong>Zero Dispatch Fee:</strong> The math works. Waiving the $89 dispatch fee for members pays for itself in retention LTV.'], source: 'Source: 1% Playbook Discovery' },
+            'wargame_booking': { tag: 'Sensitivity Analysis', title: 'Call Booking Rate', desc: 'This is the efficiency metric of your CSR/Dispatch team. Marketing generates the ring; Operations generates the booking. If you spend $100 to get a lead but only book 40% of them, your Customer Acquisition Cost (CAC) doubles. You must book >80% of serviceable calls.', benchmark: '<strong>Target:</strong> > 85% Booking Rate.<br><br><strong>Danger Zone:</strong> < 60% indicates broken scripts or poor dispatch logic.', impact: '<strong>Margin Killer:</strong> Low booking rates destroy net margins because marketing spend remains fixed while revenue drops.', actions: ['<strong>Scripting:</strong> Use "Empathy, Reassurance, Urgency" scripts. "I can see how stressful that leak is; let\'s get someone out there by 2 PM."', '<strong>Capacity Management:</strong> Ensure you have the truck capacity to say "Yes" to the booking.'], source: 'Source: ServiceTitan Industry Benchmarks' },
+            'wargame_volatility': { tag: 'Risk Metrics', title: 'Volatility Risk (CV)', desc: 'Coefficient of Variation (CV) measures the "bumpiness" of your revenue stream. A high CV (54%) means wild swings between feast and famine—this is stressful and hard to manage. A low CV (11%) means predictable, boring, compounding growth. The "Best Case" scenario isn\'t just more profitable; it\'s significantly safer.', benchmark: '<strong>Goal:</strong> CV < 15%.', impact: '<strong>Business Health:</strong> Low volatility attracts higher debt leverage ratios and better financing terms from banks.', actions: ['<strong>Recurring Revenue:</strong> The primary driver of stability.', '<strong>Commercial Contracts:</strong> Balance residential seasonality with steady commercial maintenance work.'], source: 'Source: Monte Carlo Simulation' },
+            'wargame_revenue': { tag: 'Growth Metrics', title: 'Revenue Trajectory', desc: 'The "Best Case" trajectory (Emerald Line) represents the compounding effect of executing multiple levers simultaneously. It is not linear growth; it is exponential. By improving Lead Gen, Sales, AND Retention by just 15-20% each, the combined result is a 228% revenue increase over 24 months.', benchmark: '<strong>Baseline:</strong> $85k/mo ending revenue.<br><br><strong>Best Case:</strong> $279k/mo ending revenue.', impact: '<strong>Upside:</strong> The gap between the lines represents the "Cost of Inaction".', actions: ['<strong>Stack the Plays:</strong> Do not implement levers sequentially. Launch AI (Leads) and Options (Sales) together for maximum multiplier effect.'], source: 'Source: 24-Month Projection Model' },
+
+            // --- NEW FINANCIAL EXPLANATION CARDS ---
+            'wargame_cum_rev': {
+                tag: 'Financial Metrics',
+                title: 'Cumulative Revenue (24 Mo)',
+                desc: 'This is the Total Cash Collected over the full 2-year simulation period. While monthly revenue tracks your speed, cumulative revenue tracks your "Area Under the Curve"—the actual cash entering the bank. The difference ($1.7M) represents the cost of waiting to implement these changes.',
+                benchmark: '<strong>Growth Rate:</strong> Top firms compound revenue at >20% YoY.',
+                impact: '<strong>Cash Reserves:</strong> The extra $1.7M in revenue funds the acquisition of competitors or real estate.',
+                actions: ['<strong>Start Early:</strong> Because growth is exponential, month 1 improvements have a larger cumulative impact than month 20 improvements.', '<strong>Volume x Price:</strong> This metric grows by increasing call volume (Marketing) OR ticket size (Sales).'],
+                source: 'Source: Financial Model'
+            },
+            'wargame_cum_profit': {
+                tag: 'Financial Metrics',
+                title: 'Cumulative Gross Profit',
+                desc: 'Revenue minus Direct Costs (Technician Pay, Materials, Permits). This is the money available to pay overhead (Rent, Office Staff, Marketing) and the owner. A 231% increase here means the business is becoming fundamentally more efficient at delivering work.',
+                benchmark: '<strong>Target Margin:</strong> 60% Gross Margin is the "Gold Standard".',
+                impact: '<strong>Reinvestment:</strong> High gross profit allows you to pay technicians above market rate to solve the labor shortage.',
+                actions: ['<strong>Flat Rate Pricing:</strong> Decouple price from hours worked.', '<strong>Material Control:</strong> Reduce waste to keep material costs under 12%.'],
+                source: 'Source: Financial Model'
+            },
+            'wargame_customer_growth': {
+                tag: 'Asset Metrics',
+                title: 'Active Customer Growth',
+                desc: 'This measures the growth of your "Golden Database"—customers who have purchased a membership or service agreement. These are not one-time callers; they are retained assets. Doubling this number (+99%) doubles the "Sellable Value" of your company.',
+                benchmark: '<strong>Retention:</strong> Maintain >85% retention of members.',
+                impact: '<strong>Valuation:</strong> Recurring customers are valued at 3x the multiple of transactional customers by PE firms.',
+                actions: ['<strong>Membership Driver:</strong> Every technician must present the club membership on every call.', '<strong>Renewal Auto-Pay:</strong> Never rely on customers to mail a check for renewals.'],
+                source: 'Source: CRM Data'
+            },
+            'wargame_net_margin': {
+                tag: 'Efficiency Metrics',
+                title: 'Net Profit Margin',
+                desc: 'The "Bottom Line." This is the percentage of revenue the owner keeps after ALL expenses (including overhead). The jump from 5.76% to 19.08% is massive—it means for every $1M in sales, you keep $190k instead of $57k. This is achieved by scaling revenue faster than fixed overhead costs.',
+                benchmark: '<strong>Elite Target:</strong> >20% Net Margin.',
+                impact: '<strong>Wealth Gen:</strong> Net profit drives owner distributions and debt reduction.',
+                actions: ['<strong>Operating Leverage:</strong> Use AI/Software to handle admin work instead of hiring more office staff as you scale.'],
+                source: 'Source: Financial Model'
+            },
+
+            // --- DETAILED TOP PLAYS (EXPANDED) ---
+            'play_offer_membership': { 
+                tag: 'Offer Lever', 
+                title: 'Tiered Club Memberships', 
+                desc: 'The single most durable moat in the industry. Memberships convert erratic, weather-driven demand into predictable monthly cash flow (ARR). Crucially, a customer paying you $19/mo is 80% less likely to call a competitor when a pipe bursts. This is the "Amazon Prime" effect for home services.', 
+                benchmark: '<strong>Attachment Rate:</strong> 40% of all service calls must result in a membership sale.<br><br><strong>Churn:</strong> < 15% annual churn rate.', 
+                impact: '<strong>Valuation:</strong> Increases exit multiple by 2-3x due to recurring revenue quality.', 
+                actions: ['<strong>The Hook:</strong> Waive the $89 dispatch fee for members permanently. This single perk drives 60% of sign-ups.', '<strong>Tech Spiff:</strong> Pay technicians $20 cash on the spot for every sign-up. What gets rewarded gets done.', '<strong>Auto-Renewal:</strong> Ensure credit cards are on file for monthly billing, never annual invoicing.'], 
+                source: 'Source: 1 Percent Playbook Discovery' 
+            },
+            'play_offer_flatrate': { 
+                tag: 'Offer Lever', 
+                title: 'Upfront Flat-Rate Pricing', 
+                desc: 'Time-and-materials pricing punishes efficiency ("Why should I pay more if you did it fast?") and creates customer anxiety ("How much will this cost?"). Flat-rate pricing shifts the risk to the contractor but rewards efficiency. It allows you to build a healthy margin (60%+) into every job while giving the customer total price certainty before work begins.', 
+                benchmark: '<strong>Authorization Rate:</strong> > 90% when price is presented upfront.<br><br><strong>Gross Margin:</strong> 60-65% blended margin target.', 
+                impact: '<strong>Profitability:</strong> Increases Gross Margin by ~15 points compared to T&M billing.', 
+                actions: ['<strong>Digital Pricebook:</strong> Use ServiceTitan/Housecall Pro to present polished options, not handwritten notes.', '<strong>No Breakdown:</strong> Do NOT itemize parts and labor. Sell the "Solution", not the components.', '<strong>Presentation:</strong> Show the price *before* tools touch the pipe.'], 
+                source: 'Source: 1% Playbook Discovery' 
+            },
+            'play_offer_bundle': {
+                tag: 'Offer Lever',
+                title: 'Whole-Home Health Bundle',
+                desc: 'Most plumbing jobs are single-item repairs. The "1% Play" is to package that repair with a broader inspection or preventative service. This increases the "Perceived Value" while dramatically lifting the Average Ticket Size (ATS). It moves the conversation from "fixing a leak" to "securing the home."',
+                benchmark: '<strong>Ticket Lift:</strong> +$150 per invoice avg.<br><br><strong>Adoption:</strong> Top techs bundle on 70% of calls.',
+                impact: '<strong>Efficiency:</strong> Increases revenue per truck roll without needing more leads.',
+                actions: ['<strong>Safety Inspection:</strong> Include a 50-point safety check with every major repair.', '<strong>Water Quality:</strong> Always test water hardness/chlorine and bundle a filtration quote.', '<strong>Valve Tagging:</strong> Offer to tag all emergency shut-off valves for free as part of the bundle.'],
+                source: 'Source: 1% Playbook Discovery'
+            },
+            'play_leadgen_lsa': {
+                tag: 'Leadgen Lever',
+                title: 'LSA Domination',
+                desc: 'Google Local Services Ads (LSA) are the "Google Guaranteed" badges at the very top of search results. These are pay-per-lead, not pay-per-click, meaning higher intent. Dominating LSA requires a specific algorithm: Speed to answer, review density, and dispute rate.',
+                benchmark: '<strong>Position:</strong> Rank #1-3 in your service zone.<br><br><strong>Dispute Rate:</strong> Successfully dispute >20% of invalid leads.',
+                impact: '<strong>Volume:</strong> Captures 42% of local click share for "Emergency Plumber" keywords.',
+                actions: ['<strong>Speed Integration:</strong> Connect LSA directly to your VoIP system to ensure <1min pickup.', '<strong>Weekly Disputes:</strong> Designate a staff member to listen to calls and dispute non-serviceable leads every Friday.', '<strong>Budget Pacing:</strong> Set budget to "Max" during storm seasons.'],
+                source: 'Source: Google Ads Data'
+            },
+            'play_leadgen_ai': {
+                tag: 'Leadgen Lever',
+                title: '24/7 AI Lead Response',
+                desc: 'Speed-to-lead is the new SEO. 30% of plumbing revenue is lost to calls missed after 5 PM or on weekends. Millennials and Gen Z will not leave a voicemail; they will call the next number on Google. AI Voice Agents fill this gap instantly, answering, qualifying, and booking jobs directly into your CRM without human intervention.',
+                benchmark: '<strong>Response Time:</strong> < 2 min (Industry Avg: 45 min).<br><br><strong>Booking Rate:</strong> >85% for AI agents handled calls.',
+                impact: '<strong>Revenue:</strong> Recaptures ~$300k/year in lost revenue for a 5-truck business without adding headcount.',
+                actions: ['<strong>Tool Selection:</strong> Implement specialized AI voice agents (e.g., Bland AI, Air.ai) trained on plumbing scripts.', '<strong>Emergency Logic:</strong> Program the AI to detect keywords like "flood" or "burst" and prioritize emergency dispatch slots.', '<strong>Trust Signal:</strong> Ensure the AI instantly sends an SMS with the technician\'s photo and bio after booking.'],
+                source: 'Source: Tech Stack Report'
+            },
+            'play_leadgen_review': {
+                tag: 'Leadgen Lever',
+                title: 'Review Gating & Gen',
+                desc: 'Reviews are the currency of trust. You cannot dominate LSA or SEO without a steady stream of 5-star reviews. "Gating" involves internally routing negative feedback to a manager while pushing positive feedback to Google. This protects your digital reputation while providing operational insights.',
+                benchmark: '<strong>Rating:</strong> 4.8+ Stars.<br><br><strong>Volume:</strong> 500+ Reviews minimum to compete in metro areas.',
+                impact: '<strong>SEO Rank:</strong> Primary driver for "Map Pack" ranking.',
+                actions: ['<strong>Automated SMS:</strong> Send a review request automatically when the invoice is paid.', '<strong>Tech Bonus:</strong> Pay techs $20 for every 5-star review that mentions their name.', '<strong>Sentiment Analysis:</strong> Use AI to flag keywords like "rude" or "late" in internal feedback for immediate correction.'],
+                source: 'Source: 1% Playbook Discovery'
+            },
+            'play_sales_options': {
+                tag: 'Sales Lever',
+                title: 'Good-Better-Best Options',
+                desc: 'The "Decoy Effect": Never offer a single price. It forces a binary "Yes/No" decision based on cost. Offering 3 options makes the middle option feel like high value. It shifts the conversation from "Should I do this?" to "Which level of protection do I want?"',
+                benchmark: '<strong>Ticket Lift:</strong> Average Ticket Size increases from $450 to $850+ immediately.<br><br><strong>Margin:</strong> "Better" and "Best" options typically carry 70%+ margins.',
+                impact: '<strong>Net Margin Expansion:</strong> Directly increases bottom line without increasing lead volume.',
+                actions: ['<strong>Mandatory Policy:</strong> Technicians cannot close out a job in the CRM without presenting 3 options.', '<strong>Option 1 (The Band-Aid):</strong> Fix the immediate leak ($300). No warranty.', '<strong>Option 2 (The Cure):</strong> Fix + Replace Valve + 2yr Warranty ($650).', '<strong>Option 3 (Total Peace):</strong> Fix + Replace + Whole Home Safety Check + Membership ($850).'],
+                source: 'Source: Sales Psychology'
+            },
+            'play_sales_finance': {
+                tag: 'Sales Lever',
+                title: 'Integrated Financing',
+                desc: 'Most homeowners do not have $5,000 cash for a sewer line repair. Offering financing changes the conversation from "Total Cost" to "Monthly Budget." It allows customers to approve the "Best" option (e.g., $95/mo) rather than the "Band-Aid" option ($800 cash).',
+                benchmark: '<strong>Approval Rate:</strong> > 80% with second-look lenders.<br><br><strong>Adoption:</strong> 30% of jobs >$1k should be financed.',
+                impact: '<strong>Close Rate:</strong> Increases close rate on big-ticket items by +17%.',
+                actions: ['<strong>Integration:</strong> Integrate GreenSky/GoodLeap directly into the tablet workflow.', '<strong>Presentation:</strong> Always present the "Low Monthly Payment" (e.g., "As low as $49/mo") alongside the cash price.', '<strong>Pre-Approval:</strong> Soft pull credit during the dispatch phase if possible.'],
+                source: 'Source: Financing Data'
+            },
+            'play_sales_followup': {
+                tag: 'Sales Lever',
+                title: 'Automated Est Follow-up',
+                desc: 'The fortune is in the follow-up. 60% of estimates are never followed up on. Automated "Drip Campaigns" (SMS/Email) keep your bid top-of-mind without manual effort. A "No" today is often just a "Not Yet".',
+                benchmark: '<strong>Recovery Rate:</strong> Convert 20-30% of "dead" estimates.<br><br><strong>Touchpoints:</strong> 5-7 touches within the first 14 days.',
+                impact: '<strong>Found Revenue:</strong> Recovers $10k-$20k/mo in revenue for a mid-sized shop.',
+                actions: ['<strong>Drip Sequence:</strong> Day 1 (Thank you), Day 3 (Did you have questions?), Day 7 (10% discount expiring soon).', '<strong>The "9-Word Email":</strong> "Are you still looking to get this plumbing project done?" - Highest response rate.', '<strong>Manager Call:</strong> Personal call from Service Manager for any estimate >$2k.'],
+                source: 'Source: CRM Data'
+            },
+            'play_fulfillment_dispatch': {
+                tag: 'Fulfillment Lever',
+                title: 'AI Dynamic Dispatch',
+                desc: 'Dispatching is a game of Tetris. Humans are bad at it; AI is great at it. Dynamic Dispatch uses algorithms to route the "Right Tech" to the "Right Job" based on skill level, drive time, and historical sales performance. It minimizes windshield time and maximizes revenue per opportunity.',
+                benchmark: '<strong>Utilization Rate:</strong> > 85% billable time.<br><br><strong>Opportunity Cost:</strong> Reduces missed revenue from sending a junior tech to a high-value sales call.',
+                impact: '<strong>Capacity:</strong> Increases effective fleet capacity by +20% (like adding a free truck).',
+                actions: ['<strong>Tooling:</strong> Enable "Dispatch Pro" in ServiceTitan or similar AI tools.', '<strong>Skill Tagging:</strong> Accurately tag every tech\'s skills (e.g., "Sales", "Install", "Repair", "Sewer").', '<strong>Zone Routing:</strong> Strict geo-fencing to prevent cross-town travel.'],
+                source: 'Source: Ops Efficiency'
+            },
+            'play_fulfillment_geo': {
+                tag: 'Fulfillment Lever',
+                title: 'Geofenced Status Updates',
+                desc: 'The "Uber Experience" for home services. Customers are anxious waiting for a stranger. Sending a live tracking link and a bio of the technician reduces anxiety, builds trust before arrival, and virtually eliminates "No Shows".',
+                benchmark: '<strong>NPS Score:</strong> Increases Net Promoter Score by +10 points.<br><br><strong>Cancellations:</strong> Reduces same-day cancellations by 50%.',
+                impact: '<strong>Customer Experience:</strong> Higher trust leads to higher average tickets.',
+                actions: ['<strong>Automated SMS:</strong> Trigger "En Route" text automatically when tech creates dispatch event.', '<strong>Live Map:</strong> Include link to Glympse or CRM map view.', '<strong>Tech Bio:</strong> Include photo, name, and a fun fact (e.g., "Likes dogs") to humanize the tech.'],
+                source: 'Source: CX Report'
+            },
+            'play_monetize_cross': {
+                tag: 'Monetization Lever',
+                title: 'Cross-Trade Expansion',
+                desc: 'Once you own the customer relationship (trust + credit card on file), the CAC for selling additional services is near zero. Expansion into HVAC or Electrical is the natural path to maximizing LTV. A plumbing customer today is an HVAC customer tomorrow.',
+                benchmark: '<strong>Cross-Sell Rate:</strong> 15% of customer base buys a second trade service.<br><br><strong>LTV:</strong> Doubles Lifetime Value.',
+                impact: '<strong>Valuation:</strong> Multi-trade platforms trade at higher multiples than single-trade shops.',
+                actions: ['<strong>Tech Referrals:</strong> Pay plumbers $50 to spot an old HVAC unit and set a lead.', '<strong>Bundled Memberships:</strong> Create a "Whole Home" membership covering Plumbing + HVAC.', '<strong>Joint Marketing:</strong> Email plumbing list with HVAC seasonal offers.'],
+                source: 'Source: Growth Strategy'
+            },
+            'play_monetize_comm': {
+                tag: 'Monetization Lever',
+                title: 'Commercial Contracts',
+                desc: 'Residential work is high-margin but high-volatility. Commercial work (Property Managers, Restaurants) is lower margin but high-volume and predictable. A healthy portfolio balances both to ensure trucks are always rolling.',
+                benchmark: '<strong>Revenue Mix:</strong> 40% Commercial / 60% Residential.<br><br><strong>DSO:</strong> Keep Days Sales Outstanding < 45 days for commercial accounts.',
+                impact: '<strong>Cash Flow Stability:</strong> Insulates business from residential seasonality.',
+                actions: ['<strong>Dedicated Rep:</strong> Hire a B2B sales rep to visit Property Management offices.', '<strong>PM Pricing:</strong> Offer specific, pre-negotiated rate sheets for PMs.', '<strong>Net-30 Terms:</strong> Offer credit terms only to verified commercial accounts to grease the wheels.'],
+                source: 'Source: B2B Strategy'
+            },
+            'play_retention_happy': {
+                tag: 'Retention Lever',
+                title: 'Happy Calls (Automated)',
+                desc: 'The "Happy Call" is a proactive quality check. Doing it manually is expensive; automating it via SMS/AI is efficient. It catches "Detractors" (unhappy clients) before they leave a 1-star review and encourages "Promoters" to refer neighbors.',
+                benchmark: '<strong>Response Rate:</strong> 30% response to SMS surveys.<br><br><strong>Resolution:</strong> Resolve 90% of complaints within 24 hours.',
+                impact: '<strong>Churn Reduction:</strong> Reduces customer churn and protects online reputation.',
+                actions: ['<strong>Trigger:</strong> Send SMS survey 1 hour after job completion.', '<strong>Logic:</strong> If < 4 stars, alert Service Manager immediately. If 5 stars, redirect to Google Reviews.', '<strong>Referral Ask:</strong> If 5 stars, auto-send a referral link with a discount code.'],
+                source: 'Source: CX Playbook'
+            },
+            'play_retention_flush': {
+                tag: 'Retention Lever',
+                title: 'Annual "Flush & Fill"',
+                desc: 'The "Flush & Fill" (Water Heater Flush) is the ultimate reactivation hook. It is a low-cost, high-value maintenance task that gets a technician back into the home. Once there, they can identify other aging valves, leaks, or filtration needs.',
+                benchmark: '<strong>Rebooking Rate:</strong> 45% of dormant customers rebook for this special.<br><br><strong>Upsell:</strong> 30% of flushes result in a water heater replacement quote.',
+                impact: '<strong>Reactivation:</strong> Monetizes the existing customer list (Gold Mine).',
+                actions: ['<strong>Campaign:</strong> Send "Free Water Heater Flush" offer to expiring members.', '<strong>Inspection:</strong> Tech must perform a whole-home plumbing safety check while heater drains.', '<strong>Sticker:</strong> Update the service sticker on the heater to stay top-of-mind.'],
+                source: 'Source: Retention Ops'
+            },
+            'play_moat_training': {
+                tag: 'Moat Lever',
+                title: 'In-House Training Academy',
+                desc: 'You cannot hire your way out of the labor shortage; you must build your way out. An internal training academy turns "green" recruits (hire for attitude) into billable technicians (train for skill) in 90 days. This creates a proprietary labor supply chain.',
+                benchmark: '<strong>Time-to-Fill:</strong> 14 Days (vs Industry 63 Days).<br><br><strong>Cost:</strong> ~$15k investment per apprentice vs $30k+ recruiter fees.',
+                impact: '<strong>Zero Vacancy:</strong> Solves the #1 constraint to growth.',
+                actions: ['<strong>Curriculum:</strong> Build a standardized 12-week "Apprentice-to-Tech" curriculum.', '<strong>Lab:</strong> Build a physical practice lab (toilets, heaters, sinks) in the warehouse.', '<strong>Recruiting:</strong> recruit from hospitality/retail for customer service skills.'],
+                source: 'Source: HR Strategy'
+            },
+            'play_moat_brand': {
+                tag: 'Moat Lever',
+                title: 'Local Brand Dominance',
+                desc: 'Brand is the ultimate moat. When customers Google "Plumber near me", they click the name they know. High brand awareness lowers Customer Acquisition Cost (CAC) and increases pricing power because you are the "Safe Choice".',
+                benchmark: '<strong>Direct Traffic:</strong> > 40% of website traffic is Direct (people typing your name).<br><br><strong>Conversion:</strong> Branded leads convert at 2x the rate of cold leads.',
+                impact: '<strong>Pricing Power:</strong> Ability to charge 20% premium over market.',
+                actions: ['<strong>Truck Wraps:</strong> Every truck is a rolling billboard. Use bright, consistent designs.', '<strong>Community:</strong> Sponsor local Little Leagues (high visibility with homeowners).', '<strong>Jingle/Radio:</strong> High-frequency local radio/streaming ads to build subconscious trust.'],
+                source: 'Source: Brand Strategy'
+            },
+            
+            // --- NEW BENCHMARK CARDS ---
+            'benchmark_gross': {
+                tag: 'Financial Health',
+                title: 'Gross Margin Efficiency',
+                desc: 'The percentage of revenue retained after direct costs (Labor + Materials). In plumbing, low gross margin (<40%) indicates underpricing or waste. High gross margin (>60%) funds growth and overhead.',
+                benchmark: '<strong>Target:</strong> 60-62% Blended Margin.<br><br><strong>Warning:</strong> < 45% means you are buying jobs, not selling them.',
+                impact: '<strong>Bottom Line:</strong> Every 1% gain in Gross Margin drops directly to Net Profit.',
+                actions: ['<strong>Flat Rate:</strong> Implement upfront pricing to build in margin buffers.', '<strong>Material Audit:</strong> Track truck stock variances weekly to stop leaks.', '<strong>Non-Billable Time:</strong> Reduce technician windshield time to increase efficiency.'],
+                source: 'Source: Financial Benchmarks'
+            },
+            'benchmark_net': {
+                tag: 'Bottom Line',
+                title: 'Net Profit Margin',
+                desc: 'The true earnings of the business after ALL expenses (Overhead, Rent, Marketing, Admin). This is what makes the business investable.',
+                benchmark: '<strong>Target:</strong> 15-25% (Best in Class).<br><br><strong>Average:</strong> 5-10%.',
+                impact: '<strong>Valuation:</strong> High net margins attract Private Equity multiples of 8x-10x.',
+                actions: ['<strong>Overhead Control:</strong> Keep overhead costs under 30% of total revenue.', '<strong>Marketing Efficiency:</strong> Monitor CAC relentlessly; cut channels that yield >10% of revenue cost.', '<strong>Admin Automation:</strong> Use AI to reduce dispatch/admin headcount needs.'],
+                source: 'Source: Financial Benchmarks'
+            },
+            'benchmark_rev': {
+                tag: 'Operational Efficiency',
+                title: 'Annual Revenue Per Truck',
+                desc: 'The ultimate measure of fleet efficiency. It combines marketing effectiveness, booking rates, and average ticket size into one number.',
+                benchmark: '<strong>Target:</strong> $350k+ per annualized truck.<br><br><strong>Elite:</strong> > $400k/truck.',
+                impact: '<strong>Asset Return:</strong> Maximizes return on capital assets (vehicles).',
+                actions: ['<strong>Dynamic Dispatch:</strong> Send the right tech to the right job to close higher tickets.', '<strong>Option Selling:</strong> Increase Average Ticket Size to boost revenue without more calls.', '<strong>Utilization:</strong> Ensure trucks are rolling 85% of the day.'],
+                source: 'Source: Operational Benchmarks'
+            },
+            'benchmark_retention': {
+                tag: 'Labor Stability',
+                title: 'Technician Retention Rate',
+                desc: 'The percentage of technicians who stay with the company year-over-year. In a labor-constrained market, retaining talent is cheaper than recruiting.',
+                benchmark: '<strong>Target:</strong> > 85%.<br><br><strong>Risk:</strong> < 60% indicates culture or pay issues.',
+                impact: '<strong>Cost Savings:</strong> Reduces recruiting costs (~$5k/hire) and maintains customer consistency.',
+                actions: ['<strong>Career Pathing:</strong> Show a clear path to $100k+ income.', '<strong>Golden Handcuffs:</strong> 3-year vesting retention bonuses.', '<strong>Culture:</strong> Monthly "State of the Union" meetings to align vision.'],
+                source: 'Source: HR Benchmarks'
+            }
+        };
+
+        const playsData = [
+            { id: 'play_offer_membership', lever: 'Offer', title: 'Tiered "Club Membership"', impact: 'LTV +35%', priority: 16, desc: 'Subscription service offering annual inspections and priority scheduling.' },
+            { id: 'play_offer_flatrate', lever: 'Offer', title: 'Upfront Flat-Rate Pricing', impact: 'Margin 60%+', priority: 20, desc: 'Pre-calculated prices presented before work begins. Eliminates billing anxiety.' },
+            { id: 'play_offer_bundle', lever: 'Offer', title: 'Whole-Home Health Bundle', impact: 'ATS Boost', priority: 16, desc: 'Packaging standard repair with health checks of other systems.' },
+            
+            { id: 'play_leadgen_lsa', lever: 'Leadgen', title: 'LSA Domination', impact: '42% Click Share', priority: 20, desc: 'Aggressive bidding on Google Guaranteed ads + rapid response.' },
+            { id: 'play_leadgen_ai', lever: 'Leadgen', title: '24/7 AI Lead Response', impact: 'Recapture 30% Rev', priority: 18, desc: 'AI voice agents to answer and book calls instantly, 24/7.' },
+            { id: 'play_leadgen_review', lever: 'Leadgen', title: 'Review Gating & Gen', impact: 'SEO Rank #1', priority: 25, desc: 'Automated SMS post-job. 5-stars go to Google, low stars to manager.' },
+            
+            { id: 'play_sales_options', lever: 'Sales', title: 'Good-Better-Best Options', impact: 'ATS 1.5x-3x', priority: 12, desc: 'Always presenting 3 options to leverage the Decoy Effect.' },
+            { id: 'play_sales_finance', lever: 'Sales', title: 'Integrated Financing', impact: '+17% Rev', priority: 12, desc: 'Monthly payment options offered directly on tablet.' },
+            { id: 'play_sales_followup', lever: 'Sales', title: 'Automated Est Follow-up', impact: 'Close +20%', priority: 20, desc: 'SMS/Email sequences for open estimates.' },
+            
+            { id: 'play_fulfillment_dispatch', lever: 'Fulfillment', title: 'AI Dynamic Dispatch', impact: 'Capacity +20%', priority: 20, desc: 'Algo-driven routing based on skill, location, and traffic.' },
+            { id: 'play_fulfillment_geo', lever: 'Fulfillment', title: 'Geofenced Status Updates', impact: 'NPS Boost', priority: 15, desc: 'Uber-style tracking for customers when tech is en route.' },
+            
+            { id: 'play_monetize_cross', lever: 'Monetization', title: 'Cross-Trade Expansion', impact: 'Double LTV', priority: 12, desc: 'Adding HVAC or Electric to existing customer base.' },
+            { id: 'play_monetize_comm', lever: 'Monetization', title: 'Commercial Contracts', impact: 'Steady Vol', priority: 15, desc: 'Recurring maintenance for restaurants/PMs.' },
+            
+            { id: 'play_retention_happy', lever: 'Retention', title: 'Happy Calls (Automated)', impact: 'Churn -50%', priority: 27, desc: 'Immediate post-job sentiment check.' },
+            { id: 'play_retention_flush', lever: 'Retention', title: 'Annual "Flush & Fill"', impact: 'Reactivation', priority: 27, desc: 'Simple reminders for routine maintenance.' },
+            
+            { id: 'play_moat_training', lever: 'Moats', title: 'In-House Training Academy', impact: 'Zero Vacancy', priority: 18, desc: 'Pipeline of apprentices to solve labor shortage.' },
+            { id: 'play_moat_brand', lever: 'Moats', title: 'Local Brand Dominance', impact: 'Pricing Power', priority: 25, desc: 'Saturation marketing to become the default choice.' }
+        ];
+
+        // --- APP LOGIC ---
+        const backdrop = document.getElementById('modal-backdrop');
+        
+        function openModal(key) {
+            const data = adaptiveData[key];
+            if (!data) return;
+            document.getElementById('m-tag').innerText = data.tag;
+            document.getElementById('m-title').innerText = data.title;
+            document.getElementById('m-desc').innerText = data.desc;
+            document.getElementById('m-benchmark').innerHTML = data.benchmark;
+            document.getElementById('m-impact').innerHTML = data.impact;
+            document.getElementById('m-source').innerText = data.source;
+            const al = document.getElementById('m-actions'); al.innerHTML = '';
+            data.actions.forEach(a => al.innerHTML += `<li class="flex items-start gap-3 bg-slate-50 p-3 rounded-lg border border-slate-100"><i class="fa-solid fa-check text-blue-500 mt-1 flex-shrink-0"></i><span class="text-sm text-slate-700 leading-snug">${a}</span></li>`);
+            backdrop.classList.remove('hidden');
+            setTimeout(() => { backdrop.classList.add('open'); document.body.style.overflow = 'hidden'; }, 10);
+        }
+
+        function closeAdaptiveModal() {
+            backdrop.classList.remove('open');
+            document.body.style.overflow = '';
+            setTimeout(() => backdrop.classList.add('hidden'), 300);
+        }
+        
+        function renderPlays(filterLever = 'All') {
+            const container = document.getElementById('plays-container');
+            container.innerHTML = '';
+            const filtered = filterLever === 'All' ? playsData.sort((a,b) => b.priority - a.priority) : playsData.filter(p => p.lever === filterLever).sort((a,b) => b.priority - a.priority);
+            
+            const titleEl = document.getElementById('selected-lever-title');
+            if (titleEl) {
+                titleEl.innerText = filterLever === 'All' ? 'Top Plays (All Levers)' : `${filterLever} Plays`;
+            }
+
+            filtered.forEach(play => {
+                const card = document.createElement('div');
+                // FIXED: Changed border from border-slate-700 to border-slate-200 for better visibility on white cards
+                card.className = 'glass-card p-5 rounded-xl border border-slate-200 hover:border-blue-500 transition-all flex flex-col justify-between min-h-[180px] group cursor-pointer shadow-sm hover:shadow-md';
+                card.onclick = () => openModal(play.id || 'play_offer_membership'); 
+                // FIXED: Updated text colors from white/light-gray to slate-900/slate-600 for high contrast
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-3">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 uppercase tracking-wide border border-slate-200">${play.lever}</span>
+                            <div class="text-[10px] font-bold bg-blue-50 text-blue-600 border border-blue-100 px-2 py-1 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-star text-[8px]"></i> Score: ${play.priority}
+                            </div>
+                        </div>
+                        <h4 class="font-bold text-slate-900 text-lg leading-tight mb-2 group-hover:text-blue-600 transition-colors">${play.title}</h4>
+                        <p class="text-xs text-slate-600 leading-relaxed line-clamp-3">${play.desc}</p>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Impact</span>
+                        <span class="text-xs font-bold text-emerald-600 flex items-center gap-1"><i class="fa-solid fa-arrow-trend-up"></i> ${play.impact}</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function initPlayFilters() {
+            const levers = ['All', 'Offer', 'Leadgen', 'Sales', 'Fulfillment', 'Monetization', 'Retention', 'Moats'];
+            const container = document.getElementById('lever-filters');
+            container.innerHTML = '';
+            
+            levers.forEach(lever => {
+                const btn = document.createElement('button');
+                btn.className = 'filter-btn px-4 py-2 rounded-full text-sm font-medium text-slate-400 bg-slate-800/50 border border-slate-700 hover:bg-slate-700 focus:outline-none flex-shrink-0 snap-start'; 
+                btn.innerText = lever;
+                btn.onclick = (e) => {
+                    Array.from(container.children).forEach(c => {
+                        c.classList.remove('active');
+                        c.className = 'filter-btn px-4 py-2 rounded-full text-sm font-medium text-slate-400 bg-slate-800/50 border border-slate-700 hover:bg-slate-700 focus:outline-none flex-shrink-0 snap-start';
+                    });
+                    e.target.classList.add('active');
+                    e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    renderPlays(lever);
+                };
+                if(lever === 'All') btn.classList.add('active');
+                container.appendChild(btn);
+            });
+        }
+
+        function scrollFilters(direction) {
+            const container = document.getElementById('lever-filters');
+            const scrollAmount = 200;
+            if (direction === 'left') {
+                container.scrollBy({ left: -scrollAmount, behavior: 'smooth' });
+            } else {
+                container.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+            }
+        }
+
+        function updateArrowVisibility() {
+            const container = document.getElementById('lever-filters');
+            const leftArrow = document.getElementById('arrow-left');
+            const rightArrow = document.getElementById('arrow-right');
+            if (container.scrollLeft > 10) { leftArrow.classList.remove('hidden'); leftArrow.style.display = 'flex'; } else { leftArrow.classList.add('hidden'); leftArrow.style.display = 'none'; }
+            if (container.scrollLeft < (container.scrollWidth - container.clientWidth - 10)) { rightArrow.classList.remove('hidden'); rightArrow.style.display = 'flex'; } else { rightArrow.classList.add('hidden'); rightArrow.style.display = 'none'; }
+        }
+
+        function switchTab(tabId) {
+            ['summary', 'wargame', 'plays', 'benchmarks'].forEach(id => {
+                document.getElementById('tab-' + id).classList.add('hidden');
+                document.getElementById('nav-' + id)?.classList.remove('active', 'text-white');
+                document.getElementById('nav-' + id)?.classList.add('text-slate-300');
+            });
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+            document.getElementById('nav-' + tabId)?.classList.add('active', 'text-white');
+            document.getElementById('mobile-menu').classList.add('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('copyright-year').innerText = new Date().getFullYear();
+            initPlayFilters();
+            renderPlays();
+            
+            const filterContainer = document.getElementById('lever-filters');
+            filterContainer.addEventListener('scroll', updateArrowVisibility);
+            updateArrowVisibility();
+
+            const ctxProfit = document.getElementById('profitChart').getContext('2d');
+            new Chart(ctxProfit, {type: 'bar', data: {labels: ['Baseline', 'Best Case'], datasets: [{data: [691000, 2289000], backgroundColor: ['#94a3b8', '#10b981'], borderRadius: 6}]}, options: {responsive: true, plugins: {legend: {display: false}}, scales: {x:{grid:{display:false}}, y:{beginAtZero:true, ticks: {callback: v => '$' + v/1000 + 'k'}}}}});
+            
+            const months = Array.from({length: 25}, (_, i) => `M${i}`);
+            const baseData = months.map((_, i) => 50000 * Math.pow(1.022, i));
+            const bestData = months.map((_, i) => 50000 * Math.pow(1.074, i));
+            new Chart(document.getElementById('trajectoryChart').getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: months,
+                    datasets: [
+                        {label: 'Baseline', data: baseData, borderColor: '#94a3b8', backgroundColor: 'rgba(148,163,184,0.1)', fill: true},
+                        {label: 'Best Case', data: bestData, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true}
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: {mode: 'index', intersect: false},
+                    plugins: {
+                        legend: {
+                            position:'top', 
+                            labels:{
+                                usePointStyle:true, 
+                                color: '#1e293b', // Fixed: Dark Slate for visibility
+                                font: { weight: 'bold' }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x:{
+                            grid:{display:false}, 
+                            ticks:{ display: false } // Fixed: Removed labels to reduce clutter
+                        },
+                        y:{
+                            grid:{color:'#e2e8f0'}, // Fixed: Softer grid for white background
+                            ticks:{
+                                color:'#334155', // Fixed: Darker text for legibility
+                                font: { weight: '600' },
+                                callback:v=>'$'+v/1000+'k'
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Benchmark Gap Chart (Horizontal Bar)
+            // FIXED: Changed ID from 'gapChart' to 'benchmarkChart' to match HTML
+            const ctxGap = document.getElementById('benchmarkChart').getContext('2d');
+            new Chart(ctxGap, {
+                type: 'bar',
+                indexAxis: 'y',
+                data: {
+                    labels: ['Gross Margin', 'Net Profit', 'Retention', 'Close Rate'],
+                    datasets: [
+                        { label: 'Avg Firm', data: [40, 7.5, 50, 25], backgroundColor: '#94a3b8', borderRadius: 4, barPercentage: 0.6 },
+                        { label: 'Top 1% Goal', data: [62, 25, 85, 55], backgroundColor: '#10b981', borderRadius: 4, barPercentage: 0.6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    // FIXED: Updated colors to Dark Slate for high contrast on white card background
+                    plugins: { 
+                        legend: { 
+                            position: 'bottom', 
+                            labels: { 
+                                color: '#1e293b', 
+                                font: { weight: 'bold', size: 12 },
+                                padding: 20
+                            } 
+                        } 
+                    },
+                    scales: {
+                        x: { 
+                            grid: { color: '#e2e8f0' }, // Softened grid lines
+                            ticks: { 
+                                color: '#334155', // Darker ticks
+                                font: { weight: '600' }
+                            } 
+                        },
+                        y: { 
+                            grid: { display: false }, 
+                            ticks: { 
+                                color: '#0f172a', // Darkest labels for categories
+                                font: { weight: '800', size: 13 } 
+                            } 
+                        }
+                    }
+                }
+            });
+        });
+
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeAdaptiveModal(); });
+    </script>
+</body>
+</html>
